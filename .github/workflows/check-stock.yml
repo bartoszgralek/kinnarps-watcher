@@ -1,0 +1,58 @@
+name: Check Kinnarps Stock
+
+on:
+  schedule:
+    # Sprawdza co 30 minut (0 tokenów LLM)
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+    inputs:
+      force_notify:
+        description: "Wyślij testowe powiadomienie (nawet jeśli produkt jest niedostępny)"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: check-kinnarps-stock
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check product availability
+        env:
+          FORCE_NOTIFY: ${{ inputs.force_notify || false }}
+          # Email (SMTP — np. Gmail App Password)
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASS: ${{ secrets.SMTP_PASS }}
+          EMAIL_TO: ${{ secrets.EMAIL_TO }}
+          EMAIL_FROM: ${{ secrets.EMAIL_FROM }}
+          # ntfy.sh (darmowy push na telefon/desktop bez rejestracji)
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          NTFY_SERVER: ${{ secrets.NTFY_SERVER }}
+          # Opcjonalnie: Discord / Telegram
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python3 check_stock.py
+
+      - name: Save updated state (only when status changed)
+        run: |
+          if ! git diff --quiet state.json; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add state.json
+            git commit -m "Update stock state [skip ci]"
+            git push
+          fi
