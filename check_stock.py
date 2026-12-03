@@ -216,14 +216,20 @@ def send_ntfy(title: str, body: str, click_url: str) -> bool:
     if not topic:
         return False
 
-    server = os.getenv("NTFY_SERVER", "https://ntfy.sh").rstrip("/")
+    server = (os.getenv("NTFY_SERVER") or "https://ntfy.sh").strip().rstrip("/")
     endpoint = f"{server}/{urllib.parse.quote(topic)}"
+    ascii_title = (
+        title.translate(str.maketrans("ąćęłńóśźżĄĆĘŁŃÓŚŹŻ", "acelnoszzACELNOSZZ"))
+        .encode("ascii", errors="ignore")
+        .decode("ascii")
+        or "Fotel dostepny!"
+    )
     req = urllib.request.Request(
         endpoint,
         data=body.encode("utf-8"),
         method="POST",
         headers={
-            "Title": title.encode("ascii", errors="ignore").decode("ascii") or "Fotel dostepny!",
+            "Title": ascii_title,
             "Priority": "high",
             "Tags": "chair,tada",
             "Click": click_url,
@@ -316,7 +322,7 @@ def notify_all(info: dict[str, Any], is_test: bool = False) -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Sprawdza dostępność fotela w sklepie Brastech.")
-    parser.add_argument("--url", default=os.getenv("PRODUCT_URL", DEFAULT_URL), help="URL produktu")
+    parser.add_argument("--url", default=os.getenv("PRODUCT_URL") or DEFAULT_URL, help="URL produktu")
     parser.add_argument("--state-file", default=str(STATE_FILE), help="Ścieżka do pliku stanu JSON")
     parser.add_argument("--dry-run", action="store_true", help="Tylko sprawdź, nie wysyłaj powiadomień i nie zapisuj stanu")
     parser.add_argument(
